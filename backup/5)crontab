@@ -1,0 +1,9 @@
+Con crontab -e inserire quanto riportato sotto:
+
+
+
+# Differenziale ogni minuto
+* * * * * /root/backup_lab/diff_run.sh >> /root/backup_lab/logs/cron_diff.log 2>&1
+
+# Merge ogni 2 minuti (rispetta età >= 120s)
+*/2 * * * * /root/backup_lab/merge_latest.sh >> /root/backup_lab/logs/cron_merge.log 2>&1
