@@ -1,0 +1,64 @@
+===============================
+SISTEMA DI BACKUP FULL + DIFF
+===============================
+
+Struttura principale:
+---------------------
+/root/backup_lab/          <- cartella base dell'esercizio
+│
+├── data/                  <- cartella sorgente (i file originali da salvare)
+├── full/                  <- contiene l'ultimo backup completo
+├── diffs/                 <- conterrà le immagini differenziali (diff-YYYYMMDD_HHMMSS)
+├── logs/                  <- file di log per full, diff e merge
+└── locks/                 <- lockfile per evitare esecuzioni concorrenti
+
+-----------------------------
+File di script (da rendere eseguibili con chmod +x):
+-----------------------------
+/root/backup_lab/full_init.sh       -> esegue il backup completo iniziale (cp)
+/root/backup_lab/diff_run.sh        -> crea una nuova immagine differenziale con rsync
+/root/backup_lab/merge_latest.sh    -> ogni 2 minuti prende l'ultima immagine differenziale pronta e la unisce al FULL
+
+-----------------------------
+Uso iniziale:
+-----------------------------
+1. Creare la struttura base:
+   mkdir -p /root/backup_lab/{data,full,diffs,logs,locks}
+
+2. Copiare dentro a /root/backup_lab/data alcuni file di test.
+
+3. Lanciare il primo full:
+   /root/backup_lab/full_init.sh
+
+-----------------------------
+Automazione con crontab:
+-----------------------------
+Apri il crontab di root con:
+   crontab -e
+
+Aggiungi le righe:
+   * * * * * /root/backup_lab/diff_run.sh >> /root/backup_lab/logs/cron_diff.log 2>&1
+   */2 * * * * /root/backup_lab/merge_latest.sh >> /root/backup_lab/logs/cron_merge.log 2>&1
+
+In questo modo:
+   - Ogni minuto viene creato un differenziale
+   - Ogni 2 minuti l'ultimo differenziale (più vecchio di 120s) viene unito al FULL
+
+-----------------------------
+Verifica:
+-----------------------------
+- Controlla i log in /root/backup_lab/logs/
+- Confronta contenuto tra data/ e full/ per vedere se il merge ha aggiornato i file.
+- In diffs/ troverai cartelle diff-YYYYMMDD_HHMMSS con:
+     • file nuovi/modificati rispetto al full
+     • un file "deleted.list" con elenco dei file rimossi
+     • marker READY e MERGED per lo stato del differenziale
+
+-----------------------------
+Note opzionali:
+-----------------------------
+- Se vuoi che il FULL rifletta anche i file cancellati dalla sorgente, decommenta il blocco "Opzionale" nello script merge_latest.sh.
+- Puoi abilitare rotazione automatica dei differenziali vecchi con un find (es. elimina dopo 7 giorni).
+- Per sicurezza aggiungi permessi e proprietà adeguate: chown root:root /root/backup_lab -R
+
+===============================
