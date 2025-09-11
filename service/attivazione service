@@ -1,0 +1,4 @@
+sudo systemctl daemon-reload
+sudo systemctl enable --now industrial-sim.service
+systemctl status industrial-sim.service
+journalctl -u industrial-sim.service -f

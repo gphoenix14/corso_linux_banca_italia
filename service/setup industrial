@@ -1,0 +1,22 @@
+sudo install -m 0755 -o root -g root /dev/stdin /usr/local/bin/industrial_sim.sh <<'EOF'
+#!/usr/bin/env bash
+set -euo pipefail
+: "${SIM_MACHINE:=M1}"
+: "${SIM_INTERVAL:=1}"
+RUNNING=true
+on_term(){ echo "[$(date '+%F %T')] machine=$SIM_MACHINE event=shutdown status=OK note=received_SIGTERM"; RUNNING=false; }
+trap on_term TERM INT
+echo "[$(date '+%F %T')] machine=$SIM_MACHINE event=startup status=OK note=boot"
+while $RUNNING; do
+  ts="$(date '+%F %T')"
+  temp=$(( 60 + RANDOM % 61 ))
+  pressure=$(( 10 + RANDOM % 11 ))
+  rpm=$(( 1200 + RANDOM % 901 ))
+  status="OK"; note="nominal"
+  if (( temp > 105 || rpm > 2000 )); then status="ALARM"; note="threshold_exceeded"
+  elif (( temp > 95 || rpm > 1800 )); then status="WARN"; note="upper_band"; fi
+  echo "[$ts] machine=$SIM_MACHINE temp=$temp pressure=$pressure rpm=$rpm status=$status note=$note"
+  sleep "${SIM_INTERVAL}"
+done
+echo "[$(date '+%F %T')] machine=$SIM_MACHINE event=terminated status=OK note=clean_exit"
+EOF
