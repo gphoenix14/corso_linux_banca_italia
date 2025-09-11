@@ -1,0 +1,55 @@
+AWK -> è un linguaggio di scripting orientato al testo disponibile di default su tutte le distribuzioni Linux/Unix
+Funzione leggendo file o input riga per riga dividendoli in campi
+è ideale per l'elaborazione di log, estrazione colonne, calcoli ed altro
+
+Tuttavia per cose avanzate consiglio SPARK o pySPARK 
+
+
+SINTASSI BASE
+awk 'pattern { action }' file
+pattern -> Condizione (regex, confronto, altre cose)
+action -> operazione da eseguire (tipo print, somma, etc.)
+Se ometti pattern, l'azione si applica a tutte le righe 
+Se ometti action, AWK si limita alla stampa delle righe che soddisfano il pattern 
+
+STRUTTURA DI UN PROGRAMMA AWK
+BEGIN { Istruzioni iniziali}
+pattern { azioni_riga}
+END {Istruzioni finali}
+
+VARIABILI e campi predefiniti:
+$0 -> intera riga
+$1,$2 -> I campi (colonne della riga)
+NF -> Numero di campi
+NR -> Numero progressivo della riga letta
+FS -> Separatore campi input
+OFS -> Separatore campi output 
+
+ESEMPI:
+awk -F ';' '{print $1}' passwd.csv  -> Stampa prima colonna
+Sarebbe equivalente a -> cat /etc/passwd.csv | cut -d ';' -f1
+
+OPERATORI E CONDIZIONI
+Aritmetici: + - * / % ^
+Confronto: == ! = < '< =' > ' > = '
+Logici: %% || !
+regex:
+
+FUNZIONI INTEGRATE
+Stringhe: length($1), substr($1,2,5), tolower($1),toupper($1)
+Regex: match ($0,/regex/)
+Matematica: int(), sqrt(), rand(), srand()
+input: getline per leggere manualmente righe
+Sistema: system("comando") per lanciare comandi esterni.
+
+volendo possiamo fare anche degli script che abbiano questo formato:
+filename: stats.awk (stats è il nome e può cambiare)
+
+SCRIPT:
+#!/usr/bin/awk -f 
+BEGIN { sum=0; n=0 }
+{ sum +=$1; n++ }
+END { print "Media", sum/n }
+
+Ricordatevi di fare chmod +x stats.awk
+./stats.awk {file} -> Stampa la media
