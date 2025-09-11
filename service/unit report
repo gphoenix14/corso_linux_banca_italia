@@ -1,0 +1,21 @@
+# /etc/systemd/system/industrial-report.service
+[Unit]
+Description=Industrial logs reporter (AWK filter to report.txt)
+Documentation=man:systemd.service(5)
+After=systemd-journald.service industrial-sim.service
+Wants=industrial-sim.service
+
+[Service]
+Type=simple
+ExecStart=/usr/local/bin/industrial_report.sh
+Restart=on-failure
+RestartSec=2s
+StandardOutput=journal
+StandardError=journal
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target

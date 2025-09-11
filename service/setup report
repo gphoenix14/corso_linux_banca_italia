@@ -1,0 +1,30 @@
+sudo install -m 0755 -o root -g root /dev/stdin /usr/local/bin/industrial_report.sh <<'EOF'
+#!/usr/bin/env bash
+set -euo pipefail
+OUT_DIR="/var/log/industrial"
+OUT_FILE="$OUT_DIR/report.txt"
+SERVICE_NAME="industrial-sim.service"
+sudo mkdir -p "$OUT_DIR" 2>/dev/null || true
+cleanup(){ echo "[$(date '+%F %T')] reporter stopped" >> "$OUT_FILE"; }
+trap cleanup TERM INT
+if [ ! -s "$OUT_FILE" ]; then
+  echo "# report generated: $(date '+%F %T')" >> "$OUT_FILE"
+  echo "# format: <timestamp> STATUS=<status> TEMP=<°C> RPM=<rpm> MACHINE=<id>" >> "$OUT_FILE"
+fi
+journalctl -u "$SERVICE_NAME" -f -o cat --since "now" | \
+awk '
+{
+  ts = ""; status = ""; temp = ""; rpm = ""; machine="";
+  if ($1 ~ /^\[/ && $2 ~ /:$/) { ts = substr($1,2) " " substr($2,1,length($2)-1) }
+  for (i=1; i<=NF; i++) {
+    if ($i ~ /^status=/)  { split($i,a,"="); status=a[2] }
+    if ($i ~ /^temp=/)    { split($i,a,"="); temp=a[2] }
+    if ($i ~ /^rpm=/)     { split($i,a,"="); rpm=a[2] }
+    if ($i ~ /^machine=/) { split($i,a,"="); machine=a[2] }
+  }
+  if (status != "" && status != "OK") {
+    printf "%s STATUS=%s TEMP=%s RPM=%s MACHINE=%s\n", ts, status, temp, rpm, machine
+    fflush()
+  }
+}' >> "$OUT_FILE"
+EOF

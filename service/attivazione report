@@ -1,0 +1,3 @@
+sudo systemctl daemon-reload
+sudo systemctl enable --now industrial-report.service
+systemctl status industrial-report.service
