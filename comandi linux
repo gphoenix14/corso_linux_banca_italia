@@ -1,0 +1,590 @@
+Architettura del sistema e percorsi importanti
+/proc/interupts -> Sistema delle interruzioni
+/proc/ioports -> Mostra i dispositivi e corrispondente univoco spazio in memoria
+/proc/dma -> Permette di non affaticare CPU, bypassa mediazione CPU, dispositivo scrive e legge direttamente dalla memoria
+lspci -t -> Elenco dei dispositivi PCI, cioè dispositivi che godono di hot swap senza dover riavviare la macchina, il parametro -t sta per tree
+ls /dev/ -> lista dispositivi
+lsmod -> visualizza i driver che sono installati 
+rmmod -> rimuove driver dalla memoria
+insmod -> inserisce driver nella memoria
+Tutti i moduli si trovano in /lib/modules
+uname -r -> Restituisce la versione del kernel
+find /lib/modules/$(uname -r) -iname "*pcspkr*.ko*" -> Cerca i driver per gli speaker dentro la directory dove sono i driver
+Il successore di insmod,rmmod,lsmod è modprobe.
+modprobe ppcspkr -> inserisce modulo driver speaker
+modprobe -r pcspkr -> rimuove modulo driver speaker
+
+journalctl -b -> mostra i log dall'ultimo boot
+journalctl --list-boots -> mostra la lista di boots
+journalctl -b -2 -> Carica il boot N2, l'id lo troviamo dal comando --list-boots
+journalctl --since="2022-05-05" -> data in standard americano, mostra log da un certo momento
+journalctl --until="2022-05-05"
+journalctl _UID=<id> -> Mostra i log di uno specifico utente, l'id lo troviamo in /etc/passwd
+journalctl -k -> messaggi del kernel
+journalctl --unit=<servizio> -> Mostra i log associati a un servizio
+systemctl -> Mostra le unit attive sul sistema
+
+shutdown -k -> manda solo alert a tutti gli utenti informando che il sistema sta per spegnersi
+shutdown -c -> annulla shutdown
+shutdown 5 "spegnimento in corso" -> spegnimento tra 5 minuti con messaggio di broadcast
+shutdown -r 12:05 -> si riavvia alle 12:05
+wall "Messaggio di broadcast" -> Invia un messaggio a tutte le shell collegate
+
+Lezione 2 - Gestione delle partizioni e dischi
+fdisk -l -> visualizza le partizioni, ottimizzato per MBR 32 bit
+parted -l -> visualizza le partizioni, ottimizzato per GPT 64 bit
+parted /dev/<disco> mklabel msdos
+parted /dev/<disco> -a cylinder mkpart primary linux-swap 2 102 -> Crea una partizione di swap specificando la dimensione in MB da 2 a 102 MB
+parted /dev/<disco> print -> visualizza schema delle partizioni di un disco 
+parted -> modalità iterattiva
+mkpart -> crea partizione
+mount /dev/<disco> /directory -> Monta un disco in una directory
+mkfs -> crea file system
+mkfs.ext4 /dev/<disco> -> crea un file system per un disco, il che lo rende montabile
+parted
+rm X -> Rimuove una partizione X, l'id della partizione lo vedi con "print"
+
+swapon -s -> visualizza file e partizioni di swap 
+/proc/swaps
+parted
+mklabel msdos -> crea label msdos
+mkpart primary linux-swap -> crea partizione di swap
+mkswap /dev/<disco>/IdPartizione > esempio: mkswap /dev/sdb1
+swapon /dev/sdb1 -> abilita la partizione come swap
+swapon /dev/sdb1 -p 2 -> Assegna la priorità 
+/etc/fstab -> file per rendere effettive modifiche di swap
+blkid /dev/sdb1 -> ci restituisce il UUID della partizione
+Sintassi /etc/fstab : UUID swap swap sw,pri=X 0 0 
+free -m -> Stato uso swap
+swapoff -a -> azzera swap e smonta partizioni e file
+swapon -a -> Contrario di swapoff -a
+/proc/sys/vm/swappines -> verifica soglia di attivazione swap, più il valore è alto più la swap tenderà a prendersi più dati dalla RAM 
+
+LVM
+lvm -> modalità iterattiva
+df -h -> visualizza spazio disponibile in modalità "Human Readble"
+importante : pv, lv, vg (Phisical volume, Logical Volume, Volume Group)
+pvscan -> Scan volumi fisici
+lvscan -> scan volumi virtuali 
+vgscan -> Scan group 
+
+fdisk -l
+n -> crea partizione
+t -> dopo aver creato partizione cambia in 8e , Linux LVM
+pvcreate /dev/sdb2 -> Crea un phisical Volume a partire da un disco o una partizione, in questo caso una partizione
+vgcreate test /dev/sdb2 -> Crea un volume group denominato test con inizialmente il physical volume /dev/sdb2
+vgextend test /dev/<device> -> Aggiunge un volume ad un gruppo
+lvcreate -L 10G -n <nomeVolume> <NomeGruppo>
+lvreduce -r -L -5GB /dev/home/MyVolume ->Riduce volume di 5GB
+lvextend -r -L +5GB /dev/home/MyVolume ->Extende volume di 5GB
+
+Algoritmo : Collegare dischi fisici, create partizioni con schema msdos, partizioni di tipo 8e (se si usa fdisk), creare volumi fisici con il comando pvcreate, creare dei gruppi a partire da un phisical volume. Aggiungere eventuali altri volumi
+
+Per spostare tutti i dati da un phisical volume ad un altro:
+pvmove /dev/sdc1 -> sposta tutti i dati di questo pv in un altro pv appartenente al suo stesso gruppo. è importante che i volumi in gioco siano di una dimensione appropriata.
+vgreduce <group> /dev/<device> -> Rimuove un dispositivo da un gruppo, prima di farlo è bene spostare i dati altrove
+
+Configurazione RAID 1 LVM
+# Creazione dell'array RAID 1
+mdadm --create /dev/md1 --level=1 --raid-devices=2 /dev/sdb2 /dev/sdc2
+
+
+Configurazione RAID 0 LVM
+# Creazione dell'array RAID 0
+mdadm --create /dev/md0 --level=0 --raid-devices=2 /dev/sdb1 /dev/sdc1
+
+
+Configurazione RAID 5 LVM
+# Creazione dell'array RAID 5
+mdadm --create /dev/md2 --level=5 --raid-devices=3 /dev/sdb3 /dev/sdc3 /dev/sdd1
+
+Algoritmo -> Creazione PV, Creazione VG, Creazione LV, Creazione RAID con mdadm (Che serve per creare l'array di dischi). Montiamo la directory nel raidm
+Rendiamo persistente tutto con fstab.
+
+Per verificare lo stato dell'array /proc/mdadm
+
+Infine, ricorda di creare il file di configurazione mdadm con il seguente comando per assicurarti che l'array RAID venga avviato automaticamente all'avvio:
+mdadm --detail --scan >> /etc/mdadm/mdadm.conf
+Nota: Questi passaggi possono comportare la perdita di dati se non eseguiti correttamente. Si consiglia vivamente di fare un backup completo dei dati prima di procedere.
+
+
+Lezione 3 - GRUB 
+Per installare grub
+grub-install /dev/sda -> Si può installare sia su tutto il disco o una partizione
+boot/grub/menu.lst -> File che gestisce il boot 
+"Default 0" -> Significa che la prima voce è quella di default
+"Default 1" -> Seconda voce e cosi via
+se troviamo "hiddenmenu" significa che di default il menu è nascosto
+In base al numero che inserite dopo "ro" selezionerete il runlevel
+
+GRUB2
+/boot/grub2/grub.cfg -> File generato da template 
+/etc/grub.d -> Template
+/etc/default/grub -> conf
+grub2-mkconfig -> Genera le voci di menu a partire dai modelli
+grub2-mkconfig -o /boot/grub2/grub.cfg -> Aggiorna lo script di avvio
+
+Lezione 4 - DPKG e APT
+dpkg -i packet.deb -> installa un pacchetto .deb
+dpkg --info packet.deb -> info su un pacchetto
+dpkg --listfiles packet.deb -> elenco file installati dal pacchetto
+dpkg -S /dev/file -> Verifica a quale pacchetto appartiene un certo file
+dpkg -l -> lista pacchetti installati
+dpkg -L pacchetto -> lista file installati da un pacchetto
+dpkg -l ts* -> lista pacchetti installati che iniziano con ts
+dpkg-reconfigure nome-paccketto -> riporta alla configurazione iniziale un pacchetto
+dpkg -r pacchetto -> rimuovi pacchetto (non rimuove file di configurazione)
+dpkg --purge pacchetto -> rimuovi tutto
+dpkg -I pacchetto -> info pacchetto
+
+apt-cache search browser -> ricerca di pacchetti con tag "browser"
+apt-cache showpkg pacchetto -> Dettagli sul pacchetto e dipendenze 
+apt-cache stats -> statistica sulla cache dei pacchetti
+apt-cache unmet -> dipendenze non soddisfatte
+apt-cache depends pacchetto -> visualizza dipendenze pacchetto
+apt-cache pkgnames nome -> ricerca pacchetti che contengono nome 
+/etc/apt/sources.list -> File che contiene i mirror che apt usa per installare pacchetti
+apt-get update -> Aggiornamento list 
+apt-get upgrade -> Aggiornamento software 
+apt-get install pacchetto -> Installazione pacchetto 
+apt-get -s install pacchetto -> Simula l'installazione di un pacchetto 
+apt-get install -d pacchetto -> Fa solo il download del pacchetto senza dipendenze 
+/var/cache/apt/archives -> I pacchetti sono scaricati qui
+#Nel caso in cui dovessimo installare un pacchetto in un pc offline, possiamo usare solo dpkg. Quindi per le dipendenze possiamo scaricarle con apt,
+#saranno salvate in /var/cache/apt/archives, copiamo il contenuto di questa directory nella rispettiva del pc offline in cui bisogna installare i pacchetti
+#ed avremo la possibilità di installare tutte le dipendenze manualmente.
+apt-get -f install pacchetto -> Forza installazione per problemi a dipendenze.
+du -sh /var/cache/apt/archives ci da il quantitativo di memoria usato dai pacchetti scaricati
+apt-get clean -> elimina tutti i file di cache 
+apt-get remove pacchetto -> elimina il pacchetto
+apt-get autoremove pacchetto-> rimuove il pacchetto e tutte le dipendenze inutilizzate
+apt-get remove --purge pacchetto -> rimuove anche i file di configurazione
+
+APTITUDE
+aptitude search pacchetto -> Cerca il pacchetto 
+#ricerca più filtrata e coerente
+aptitude -> lancia modalità iterattiva, FIGHISSIMO!
+
+APT
+è semplice
+
+Console
+echo $SHELL -> Stampa SHELL di default 
+/etc/passwd -> Contiene la shell dell'utente 
+sh -> apre la shell sh 
+chsh -l -> Visualizza le shell disponibili 
+chsh -s /bin/sh utente -> Cambia la shell di default in /bin/sh
+/etc/shells -> Shells disponibili
+exec ping 192.168.1.1 -c 4 -> Quando finisce il ping esce dalla shell
+logout -> log out dalla shell
+
+VARIABILI
+echo "Ciao" -> Stampa Ciao
+echo $USER -> Stampa sessione attuale 
+su -l root
+echo $USER -> Stampa sessione attuale 
+logout -> slogga l'utente 
+echo $OLDPWD -> Vecchio percorso
+echo $PWD -> Percorso attuale
+echo $(DOppio COlpo di Tabulatore) -> Elenco variabili pre-impostate (Variabili d'ambiente)
+env -> Visualizza tutte le principali variabili d'ambiente con relativi valori 
+nome_variabile = variabile -> definisce una variabile ed assegna il valore "variabile"
+#Se mi sposto su un altro terminale le variabili non sono disponibili
+export <nome_variabile> -> permette di esportare variabili nelle shell figlie (erediterietà)
+unset <nome_variabile> -> elimina variabili 
+set +o -> visualizza opzioni bash (quando c'è -o è attivo, quando c'è +o è disattivo)
+set +o ozione -> Disattiva opzione
+set -o opzione -> Attiva opzione
+
+ALIAS
+type <comando> -> informazioni sul programma da eseguire e ci dice se ci sono alias
+/ls -> esegue il comando senza alias
+alias -> stampa tutti gli alias
+unalias ll -> rimuove alias
+/home/.bashrc -> file di configurazione che contiene tutti gli alias. 
+Possiamo aggiungerne di nuovi e renderli persistenti
+shopt -> ci fa vedere alcune ulteriori impostazioni 
+shopt -u <parametro> -> disattiva opzione
+
+UNAME
+uname -> lanciato senza parametri ci dice il tipo di sistema 
+#Per altre opzioni vedere man 
+
+QUOTING
+#Il quoting serve per dare la giusta interpretazione ad alcuni caratteri
+mkdir test di prova -> mkdir test\ di\ prova
+rmdir test -> Colpo di TAB -> rmdir test\ di\ prova/ 
+echo $USER -> Stampa il valore della variabile utente 
+echo '$USER' -> Stampa '$USER' 
+echo $(date) -> Restituisce la data
+echo "$USER" -> Restituisce il valore della variabile utente
+!X -> Dove x è l'id del comando che vediamo dalla history 
+!l -> esegue l'ultimo comando che inizia con la l
+> -> Redirezione
+< -> Redirezione
+| -> PIPE 
+echo $USER -> user.txt -> mette il valore della variabile user nel file user.txt
+#Per Stampare "\" bisogna scrivere "\\"
+
+PROGRAMMAZIONE IN BASH
+CICLO FOR
+for $ciao in $(seq 10000) ; do 
+<comandi>
+done
+
+CICLO WHILE 
+#SONO FONDAMENTALI GLI SPAZI
+while [ $ciao -lt 10 ];do
+echo "The Variable is $ciao"
+let ciao=ciao+1
+done
+
+-eq
+is equal to
+if [ "$a" -eq "$b" ]
+-neps
+is not equal to
+if [ "$a" -ne "$b" ]
+-gt
+is greater than
+if [ "$a" -gt "$b" ]
+-ge
+is greater than or equal to
+if [ "$a" -ge "$b" ]
+-lt
+is less than
+if [ "$a" -lt "$b" ]
+-le
+is less than or equal to
+if [ "$a" -le "$b" ]
+
+CAT E SPLIT
+split <file> -> divide un file in blocchi di 1000 righe
+split <file> -l 100 -> divide in blocchi di 100
+split <file> -l 100 file_ID_ -> Aggiunge il suffisso dopo "file_ID_" ai file creati
+split -b 5m <file> -> crea determinati file da 5 MB del file binario <file>
+file * -> Serve per vedere elenco file e loro tipo 
+cat <file1> <file2> <file3> >> fileunito -> unisce alcuni file in un singolo file
+cat test* >> file_unito.txt -> Unisce tutti i file che iniziano con test, in un file unito denominato file_unito.txt
+
+CUT
+cut -c1 file.txt -> stampa la prima colonna di un file
+cut -c1-4 file.txt -> stampa dalla colonna 1 a 4 
+cut -c4- file.txt -> stampa dalla colonna 4 in poi
+cut -d':' -f1 file.txt -> stampa prima colonna delimitata da : 
+cut -d':' -f1 file.txt | sort -> la stessa cosa di prima ma ordinato alfabeticamente
+cut -d':' -f1,7 file.txt -> stampa prima e settima colonna delimitata da : 
+cut -d':' -s -f1,7 file.txt -> stampa prima e settima colonna delimitata da : se non trova il separatore non stampa
+cut -d':' --complement -f1,7 file.txt -> stampa tutto tranne prima e settima colonna delimitata da : 
+cut -d':' --output-delimiter='/' -f1,7 file.txt -> stampa prima e settima colonna delimitata da : 
+
+HEAD e TAIL
+head file -n 5 -> mostra prime 5 righe
+tail file -n 5 -> mostra ultime 5 righe 
+tailf -f file -> mostra aggiornamenti in tempo reale mantenendo aperto il file
+
+TR
+cat file.txt | tr 'r' 'R' -> Sostituisce r con R
+cat file.txt | tr -d'.' -> elimina il carattere . dallo stream
+cat file.txt | tr -dc'.' -> mantiene solo il .
+#Usare Help ci sono molte opzioni interessanti
+
+NL
+cat file.txt | nl -> aggiunge numeri di riga 
+cat file.txt | nl -i2 -> Aggiunge numeri di riga con criterio di incremento 2
+cat file.txt | nl -s. -> Aggiunge un carattere tra i numeri di riga e il primo carattere delle righe
+
+WC
+cat file.txt | wc -> Numero righe, numero parole, bytes
+cat file.txt | wc -w -> conta parole
+cat file.txt | wc -L -> Stampa lunghezza parola più lunga 
+
+GZIP
+gzip file.log -> comprime file di log 
+gzip -f file.gz -> statistiche 
+zcat file.gz -> visualizza file compresso 
+gunzip file.log -> Decomprime file 
+-d: Decomprime i file.
+-f: Forza la compressione, sovrascrivendo i file senza chiedere.
+-k: Mantiene (non cancella) i file di input durante la compressione o la decompressione.
+-l: Elenca le statistiche dettagliate per ogni file compresso.
+-r: Comprime ricorsivamente tutti i file in una directory e nelle sue sottodirectory.
+-v: Visualizza il nome e la percentuale di riduzione per ogni file compresso.
+-n: Non conserva il nome originale e l'ora del file nel file compresso.
+-N: Conserva il nome originale e l'ora del file nel file compresso.
+-c: Scrive sulla standard output, e mantiene i file originali inalterati.
+-t: Testa l'integrità del file compresso.
+-1 ... -9: Regola il livello di compressione. -1 indica il metodo più veloce (minore compressione) e -9 indica il metodo più lento (maggiore compressione).
+Per esempio, il comando gzip -k file.txt comprimerà il file file.txt in file.txt.gz e manterrà il file originale file.txt.
+
+XZ
+xz -z file.log -> comprime file di log
+xz -l file.log -> statistiche
+
+
+
+TAR
+#Serve per preparare dei file singoli a partire da directory per poi comprimerle
+tar -cvzf archivio.tar.gz -> c, create v,verbose z,compress f,scegli nome file 
+tar -tvf archivio.tar.gz -> visualizza file dentro archivio
+tar -A Aggiunge archivio TAR ad un altro archivio tar
+tar -r Aggiunge dei file che non sono archivi tar
+tar -t list di contenuti
+tar -xvf archivio.tar -> Estrae un archivio
+-c: Crea un nuovo archivio.
+-x: Estrae i file da un archivio.
+-t: Elenca i contenuti di un archivio.
+-f: Specifica il nome del file di archivio.
+-v: Visualizza un output verboso, mostrando i file man mano che vengono archiviati o estratti.
+-z: Comprime l'archivio con gzip.
+-j: Comprime l'archivio con bzip2.
+-J: Comprime l'archivio con xz.
+-p: Mantiene i permessi dei file quando si estrae un archivio.
+-P: Non rimuove i leading / dai nomi dei file nell'archivio.
+-r: Aggiunge i file all'archivio esistente.
+-u: Aggiorna i file esistenti nell'archivio con le versioni più recenti.
+-W: Verifica un archivio dopo averlo scritto.
+-n: Non sovrascrive un file esistente durante l'estrazione.
+
+ZCAT,BZCAT,XZCAT
+
+DD 
+Backup disk partition with dd
+You can use dd to copy an entire disk partition to a virtual disk file. This can be useful for creating a backup or to clone the disk to another machine.
+dd if=/dev/sda1 of=~/localdisk_sda1.img
+
+You could also compress the image as part of the process with gzip.
+
+dd if=/dev/sda1 | gzip -c > ~/localdisk_sda1.img.gz
+
+Restore disk partition with dd
+Similar to the above command, you can use dd to replace a disk’s partition with a virtual disk file.
+dd if=~/localdisk_sda1.img of=/dev/sda1
+If you compressed the image then you can decompress it first all in one go:
+
+gunzip -c ~/localdisk_sda1.img.gz | dd of=/dev/sda1
+
+Create a fixed size file with dd
+You can create a fixed size file with DD that will be created in the location you specify.
+dd if=/dev/zero of=/root/test bs=1024 count=1
+This will create a file in /root/test of 1024 bytes in size. Increase either bs or count to change the size of the file. The resulting size will be bs * count. You can also use shorhand sizes such as K, M and G with bs, for example bs=1G,
+dd if=/dev/zero of=upload_test bs=file_size count=1
+
+Create a SWAP file with dd
+dd can be used to create a SWAP file that can be used as a SWAP device by your computer. This is often needed with smaller instances on Cloud providers such as AWS.
+
+The starting point is the same as the above command to create a file with the size that you’d like to use for swap. 
+
+Split a file with dd
+dd can be used to read just part of a file, given offset and length coordinates. The below example will skip the first 100 bytes of the file and output the proceeding 10 bytes (byte 101 – 111).
+
+dd if=filetosplit of=partfile bs=1 count=10 skip=100
+You could repeat this process to split a large file into multiple smaller files, to be able to email it for example.
+
+dd if=filetosplit of=partfile1 bs=1 count=100
+dd if=filetosplit of=partfile2 bs=1 count=100 skip=100
+dd if=filetosplit of=partfile3 bs=1 count=100 skip=200
+
+Merge multiple files with dd
+You can merge multiple files into a single file with dd. Following on from the above split example, the below will rejoin the 3 file parts into a single file.
+
+dd if=partfile1 of=joinedfile bs=1 count=100
+dd if=partfile2 of=joinedfile bs=1 count=100 seek=100
+dd if=partfile3 of=joinedfile bs=1 count=100 seek=200
+
+REDIRECT , STREAM E PIPE
+cat prova.txt 2>/dev/null -> Mette errori in Dev/null
+cat prova.txt 1>/dev/null -> Mette output ok in Dev/null
+cat prova.txt &>/dev/null -> Mette sia errori che non in Dev/null
+ls -lah > prova.txt 2>&1 -> salva l'output del comando in prova.txt , 2>&1 fa il redirect degli errori nello standard output
+ls -lh | tee test.txt -> tee prende come parametro l'output di tee e lo salva in test.txt
+echo {1...100} -> Stampa numeri da 1 a 100
+echo {1...100} | xargs -n2 -> Stampa numeri da 1 a 100 suddivisi su due colonne
+In generale:
+> Sovrascrittura file
+>> aggiunta file
+< Da in input ad un file (ad es: sort < file.txt >> output.txt)
+<<< Here String (ad es; xargs -n2 <<< echo "ciao1 ciao2 ciao3")
+
+JOBS
+./script.sh -> Avvia un script sh
+Per metterlo in stop senza ucciderlo CTRL + Z 
+./script.sh& -> avvia uno script sh in background
+jobs -> Ti ritorna l'elenco dei jobs
+fg 1 -> Foreground, riporta in primo piano un processo (1 è l'ID del job)
+bg 1 -> background, continua un processo in background (1 è l'ID del job)
+fg
+PROCESSI
+ps -> elenco processi
+ps -f -> elenco più completo 
+ps -lf -> elenco ancora più dettagliato 
+kill -l -> Elenco dei segnali 
+kill -1 <processo> -> Reloadprocesso
+kill -9 <processo> -> Arresto forzato
+kill -15 <processo> -> Arresto standard
+ps -u <utente> -> mostra tutti i processi di un certo utente
+
+GESTIONE UTENTI
+Utenti:
+
+Creazione di un utente: useradd [opzioni] username o adduser [opzioni] username
+Modifica di un utente: usermod [opzioni] username
+Cancellazione di un utente: userdel [opzioni] username
+Cambio della password di un utente: passwd [opzioni] username
+Visualizzazione di informazioni su un utente: id username o finger username
+Le opzioni per useradd, usermod, e userdel includono cose come -u per specificare l'ID utente, -g per specificare l'ID gruppo, -d per specificare la directory home, -s per specificare la shell di login, e così via.
+/etc/login.defs -> File che contiene configurazione per algoritmi di crittografia
+Gruppi:
+
+Creazione di un gruppo: groupadd [opzioni] groupname
+Modifica di un gruppo: groupmod [opzioni] groupname
+Cancellazione di un gruppo: groupdel groupname
+Visualizzazione di informazioni su un gruppo: groups username o getent group groupname
+Le opzioni per groupadd e groupmod includono cose come -g per specificare l'ID gruppo.
+
+Ricorda che tutti questi comandi richiedono privilegi di amministratore per essere eseguiti, quindi spesso dovrai utilizzare sudo prima del comando.
+
+Altri comandi utili:
+
+su username: Cambia l'utente corrente a username. Usando solo su senza un nome utente, il comando ti permetterà di accedere come root.
+whoami: Stampa l'username corrente.
+who: Mostra chi è attualmente loggato nel sistema.
+users: Elenca gli utenti attualmente loggati.
+chown: Cambia il proprietario di un file o di una directory.
+chgrp: Cambia il gruppo di un file o di una directory.
+chmod: Cambia i permessi di un file o di una directory.
+visudo: Modifica il file sudoers in modo sicuro.
+
+DISK QUOTING
+apt install quota quotatool -> Installazione quota tool 
+/etc/fstab -> Aggiungere nella sezione opzioni i parametri "usrquota,grpquota"
+touch /quota.user /quota.group 
+chmod 600 /quota.*
+mount -o remount / -> Rimonta il file system di root per evitare riavvio
+quotacheck -avugm -> controlla tutti i file system, v verboe, u applica solo a user quota, g applica solo a group quota, m non rimontare in sola lettura, se aggiungiamo c aggiunge i due file che abbiano messo prima
+edquota <nomeutente> -> apre un menu contestuale con i limiti da settare
+#il soft limit può essere superato per un breve periodo, l'hard limit mai
+repquota -s / -> Lista limiti in HumanReadble
+
+FIND
+Cerca file con un determinato nome all'interno del path specificato:
+
+find /home/user -name myfile.txt
+Come sopra, ma ignora le differenze tra maiuscole e minuscole:
+
+find /home/user -iname myfile.txt
+Cerca solo directory (d) o solo file (f):
+
+find /home/user -type d
+find /home/user -type f
+Cerca file appartenenti a un determinato utente:
+
+find /home/user -user username
+Cerca file appartenenti a un determinato gruppo:
+
+find /home/user -group groupname
+Cerca file modificati più/meno di n giorni fa:
+
+find /home/user -mtime +10
+find /home/user -mtime -10
+Cerca file più grandi o più piccoli di n unità:
+
+find /home/user -size +10M
+find /home/user -size -10M
+Cerca file con specifici permessi:
+
+find /home/user -perm 644
+Esegue un comando su ciascun file trovato:
+
+find /home/user -type f -exec ls -l {} \;
+
+Andiamo a suddividere il comando per capirlo meglio:
+
+find /home/user: Il comando find viene usato per cercare file o directory. /home/user è il percorso di partenza della ricerca. In questo caso, find inizierà a cercare a partire dalla directory /home/user.
+
+-type f: Questa opzione dice a find di cercare solo file regolari (non directory, link simbolici, dispositivi, ecc.). La "f" sta per "file".
+
+-exec: Questa opzione dice a find di eseguire un comando specifico su ciascuno dei file che corrispondono ai criteri di ricerca.
+
+ls -l {}: Questo è il comando che viene eseguito su ciascun file trovato. ls -l elenca le informazioni sui file in un formato lungo, che include i permessi del file, il numero di link, il proprietario, il gruppo, la dimensione in byte, e l'ora dell'ultima modifica. Le parentesi graffe {} sono un segnaposto che find sostituisce con il nome di ciascun file trovato.
+
+\;: Questo segnala la fine del comando da eseguire. Il backslash è necessario perché il punto e virgola ha un significato speciale per la shell, quindi deve essere "escaped" per essere passato come argomento a find.
+
+
+LN
+Un hard link punta direttamente ai dati, non funziona per directory.
+Un soft link è quello che siamo abiutati a vedere anche su windows.
+ln source hardlink
+ln -s source softlink
+
+
+NETWORKING
+/etc/resolve.conf -> Configurazione name server (Se ne metto 2, faccio primario e secondario)
+/etc/hosts -> Configurazione statica risoluzione dei nomi
+/etc/nsswitch -> Permette di definire le sorgenti per risoluzione di nomi, utenti e altre cose.
+dig -> Serve per nslookup
+traceroute -> tracert
+ping -> connettività end to end 
+ifconfig -> Visualizza tutte le schede di rete 
+ifconfig <interface> -> visualizza info su una specifica interfaccia 
+ip addr -> stessa cosa di ifconfig 
+ifdown <interface> -> Spegne un interfaccia 
+ifup <interface> -> Accende un interfaccia 
+ip link set <interface> down -> spegne un interfaccia
+ip link set <interface> up -> accende un interfaccia
+ifconfig <interfaccia> <indirizzo IP> -> Cambia IP 
+ifconfig <interfaccia> <indirizzo IP> netmask <netmask> -> Cambia IP  e subnetmask
+ip address change 192.168.1.2 dev <interfaccia>  -> Cambia IP
+/etc/sysconfig/network-scripts/ -> Configurazione parametri rete (RED HAT)
+/etc/network/interfaces -> DEBIAN 
+hostnamectl -> visualizza l'hostname e con altri parametri può effettuare altre operazioni
+hostamectl status -> statistiche 
+hostnamectl set-hostname <hostname> -> imposta un nuovo hostname 
+/etc/hostname -> Contiene l'hostname
+nmcli -> Serve per ottenere informazioni sulla rete
+/etc/systemd/network -> check 
+
+
+HASHING
+echo 'ciao' | md5sum -> crea hash di ciao
+echo 'ciao' | sha256sum -> crea hash di ciao
+echo 'ciao' | sha512sum -> crea hash di ciao
+
+
+
+
+
+
+
+
+
+
+
+
+ 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

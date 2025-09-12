@@ -1,0 +1,79 @@
+Installazione docker
+snap install docker
+docker pull alpine -> pulling di immagine alpine
+docker image pull <nome_repository> : <tag_immagine> -> Esempio: "Docker image pull REDIS : 5.0.1", "Docker image pull REDIS : latest"
+docker run -> Serve per avviare un container, se si avvia un immagine che non esiste effettua il pulling e poi avvia il container
+docker image pull nomeutente/repository/immagine:latest -> Installa immagini da fonti diverse da quella ufficiale
+hub.docker.com/explorer -> Contiene le immagini di cui è possibile effettuare il pulling 
+con solo docker run "nome container" non funziona perché mancano le opzioni
+docker ps -> mostra container attivi
+docker run <image> sleep 10 -> tiene il container attivo per 10 secondi, così sarà possibile vederlo in "docker ps"
+docker --name=<nomeContainer> run <image> sleep 20 -> Da un nome al container 
+docker -it run ubuntu /bin/bash -> crea un container con una console iterattiva specificando la console di tipo bash 
+#per uscire dal container mantenendolo attivo bisogna digitale CTRL+P , CTRL+Q 
+docker stop <Container ID> -> Il container id lo vediamo nel comando "docker ps"
+docker run -d -it <image> /bin/bash -> Avvia il container in background con la shell iterattiva /bin/bash
+docker attach <container ID> -> per ritornare nella shell del container (comando opposto alla sequenza CTRL+P,CTRL+Q
+docker start <container ID> -> Serve per avviare un container creato precedentemente
+#Dove trovo la lista di container creati? -> docker ps -a
+
+_________________________________
+POLICY DI RESTART
+no – This policy will never automatically start a container. This is the default policy for all containers created with docker run.
+always – Docker will ensure the container is always running. If the container stops, it will be immediately restarted. You can still manually stop the container with docker stop but Docker will bring it back up next time the daemon restarts.
+on-failure – The container will get restarted if it stops because of an error. Docker won’t bring the container up after the daemon restarts.
+unless-stopped – This functions similarly to always. The difference is that Docker won’t ever restart the container if it has been manually stopped.
+_________________________________
+docker run <image> -it -d --restart always /bin/bash -> Avvia il container con la policy di restart "always"  
+docker run <image> -it -d --restart no /bin/bash -> Avvia il container con la policy di restart "no"  
+docker run <image> -it -d --restart no /bin/bash -> Avvia il container con la policy di restart "on-failure"  
+docker run <image> -it -d --restart no /bin/bash -> Avvia il container con la policy di restart "unless-stoped" 
+
+docker run -d -p 80:80 nginx -> ci permette di eseguire un webserver mappato con la porta 80 dell'host fisico
+#Prima c'è la porta dell'host, dopo la porta del container
+
+STORAGE
+#I container possono condividere volumi, i quali è possibile associare a delle directory. 
+#il comando per creare un volume ed associarlo ad una directory è il seguente
+docker run -it -name container1 volumeuno:/test ubuntu /bin/bash 
+#Posso anche associare un volume fisico della macchina:
+docker run -it -name container1 /home/dockerfiles:/test ubuntu /bin/bash -> in questo modo il contenuto della cartella test sarà salvato direttamente nella directory /home/dockerfiles dell'host fisico o VM
+#Qui poi ripasso la parte di parted con Linux
+
+
+CREAZIONE IMAGINE DOCKER
+touch dockerfile
+_
+FROM alpine
+CMD ["echo" , "hello"]
+_
+docker image build .
+
+NETWORKING
+docker inspect network <nome_rete> -> usiamo bridge in questo scenario , restituisce un file JSON che permette di guardare la parte di Networking
+Con il comando -p si specificano le porte: -p 80:80 -> La prima è la corrispondente dell'host, la seconda quella del container. Si definisce in fase di Runtime.
+
+DOCKER COMPOSER
+#le risorse che servono per creare un immagine con più servizi deve essere poste in una directory
+Struttura dockercomposerfile
+#redis -> MySql
+#il file è yaml quindi è importante l'intentazione e gli a capo
+-----
+  GNU nano 6.2                                                                                 docker-compose.yml                                                                                          
+version: '3.6'
+
+services:
+
+    web:  
+      image: nginx
+
+    database:
+      image: redis
+
+------
+
+docker-compose config -> verifica versione file 
+docker-compose up -d -> Avvia i servizi 
+
+
+
